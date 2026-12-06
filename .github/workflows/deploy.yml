@@ -1,0 +1,55 @@
+name: Optional self-hosted deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Select DEPLOY to release the selected main/master revision
+        required: true
+        type: choice
+        options:
+          - NO
+          - DEPLOY
+        default: NO
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      ${{
+        inputs.confirmation == 'DEPLOY' &&
+        vars.STOCKPULSE_DEPLOY_ENABLED == 'true' &&
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+      }}
+    runs-on: [self-hosted, linux, stockpulse-deploy]
+    environment: production
+    env:
+      COMPOSE_PROJECT_NAME: stockpulse
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Validate deployment configuration
+        env:
+          # For an existing postgres_data volume, use its current database password.
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+        run: |
+          : "${POSTGRES_PASSWORD:?Configure the production POSTGRES_PASSWORD secret}"
+          : "${ADMIN_PASSWORD:?Configure the production ADMIN_PASSWORD secret}"
+          : "${JWT_SECRET:?Configure the production JWT_SECRET secret}"
+          : "${FRONTEND_ORIGIN:?Configure the production FRONTEND_ORIGIN variable}"
+          docker compose config --quiet
+
+      - name: Deploy and wait for healthy services
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+        run: |
+          docker compose up --build -d --wait --wait-timeout 180
+          docker compose ps

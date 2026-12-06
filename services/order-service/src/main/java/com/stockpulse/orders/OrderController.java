@@ -1,0 +1,80 @@
+package com.stockpulse.orders;
+
+import com.stockpulse.events.OrderCreatedEvent;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.KafkaException;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import static com.stockpulse.orders.OrderDtos.*;
+
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+    private final OrderRepository repository;
+    private final OrderApplicationService service;
+    private final KafkaTemplate<String, Object> kafka;
+    private final String topic;
+
+    public OrderController(OrderRepository repository, OrderApplicationService service,
+                           KafkaTemplate<String, Object> kafka,
+                           @Value("${app.kafka.order-created-topic}") String topic) {
+        this.repository = repository;
+        this.service = service;
+        this.kafka = kafka;
+        this.topic = topic;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse create(@Valid @RequestBody CreateOrderRequest request,
+                                @AuthenticationPrincipal Jwt principal) {
+        OrderEntity order = service.create(UUID.fromString(principal.getSubject()),
+                request.productId(), request.quantity());
+        try {
+            kafka.send(topic, order.getId().toString(),
+                    new OrderCreatedEvent(UUID.randomUUID(), order.getId(), order.getProductId(), order.getQuantity()))
+                    .get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Order was saved as PENDING but its inventory event could not be published", ex);
+        } catch (ExecutionException | TimeoutException | KafkaException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Order was saved as PENDING but its inventory event could not be published", ex);
+        }
+        return OrderResponse.from(order);
+    }
+
+    @GetMapping
+    public List<OrderResponse> all(@AuthenticationPrincipal Jwt principal) {
+        List<OrderEntity> orders = isAdmin(principal)
+                ? repository.findAllByOrderByCreatedAtDesc()
+                : repository.findAllByCustomerIdOrderByCreatedAtDesc(UUID.fromString(principal.getSubject()));
+        return orders.stream().map(OrderResponse::from).toList();
+    }
+
+    @GetMapping("/{id}")
+    public OrderResponse byId(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal) {
+        var result = isAdmin(principal)
+                ? repository.findById(id)
+                : repository.findByIdAndCustomerId(id, UUID.fromString(principal.getSubject()));
+        return result.map(OrderResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    private boolean isAdmin(Jwt principal) {
+        List<String> roles = principal.getClaimAsStringList("roles");
+        return roles != null && roles.contains("ROLE_ADMIN");
+    }
+}

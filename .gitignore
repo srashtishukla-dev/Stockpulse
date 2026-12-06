@@ -1,0 +1,36 @@
+# Environment files and local secrets
+.env
+.env.*
+!.env.example
+*.secrets
+secrets/
+*.pem
+*.key
+*.p12
+*.jks
+*.dump
+*.backup
+*.bak
+*.sqlite
+*.sqlite3
+
+# Java and Maven build output
+**/target/
+**/out/
+*.class
+*.jar
+*.war
+
+# Node.js and Vite
+**/node_modules/
+**/dist/
+**/.vite/
+*.log
+npm-debug.log*
+
+# IDE and operating-system files
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
