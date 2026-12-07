@@ -1,7 +1,9 @@
 package com.stockpulse.orders;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -14,6 +16,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -78,6 +83,134 @@ class OrderControllerTest {
         assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
         verify(repository).findByIdAndCustomerId(orderId, customerId);
         org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).findById(orderId);
+    }
+
+    @Test
+    void returnsFirstPageWithMetadataAndStableSort() {
+        UUID customerId = UUID.randomUUID();
+        Pageable[] requestedPage = new Pageable[1];
+        when(repository.findAllByCustomerId(eq(customerId), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(1);
+                    requestedPage[0] = pageable;
+                    return new PageImpl<>(List.of(order(customerId)), pageable, 41);
+                });
+
+        OrderDtos.OrderPageResponse response = controller.all(
+                principal(customerId, "ROLE_CUSTOMER"), 0, 20, null);
+
+        assertEquals(1, response.content().size());
+        assertEquals(0, response.page());
+        assertEquals(20, response.size());
+        assertEquals(41, response.totalElements());
+        assertEquals(3, response.totalPages());
+        assertTrue(response.first());
+        assertFalse(response.last());
+        assertEquals(List.of(Sort.Order.desc("createdAt"), Sort.Order.desc("id")),
+                requestedPage[0].getSort().stream().toList());
+    }
+
+    @Test
+    void returnsLastPageMetadata() {
+        UUID customerId = UUID.randomUUID();
+        when(repository.findAllByCustomerId(eq(customerId), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(1);
+                    return new PageImpl<>(List.of(order(customerId)), pageable, 41);
+                });
+
+        OrderDtos.OrderPageResponse response = controller.all(
+                principal(customerId, "ROLE_CUSTOMER"), 2, 20, null);
+
+        assertEquals(2, response.page());
+        assertEquals(3, response.totalPages());
+        assertFalse(response.first());
+        assertTrue(response.last());
+    }
+
+    @Test
+    void returnsEmptyPageMetadata() {
+        Pageable[] requestedPage = new Pageable[1];
+        when(repository.findAll(any(Pageable.class))).thenAnswer(invocation -> {
+            Pageable pageable = invocation.getArgument(0);
+            requestedPage[0] = pageable;
+            return new PageImpl<>(List.of(), pageable, 0);
+        });
+
+        OrderDtos.OrderPageResponse response = controller.all(
+                principal(UUID.randomUUID(), "ROLE_ADMIN"), 0, 20, null);
+
+        assertTrue(response.content().isEmpty());
+        assertEquals(0, response.totalElements());
+        assertEquals(0, response.totalPages());
+        assertTrue(response.first());
+        assertTrue(response.last());
+    }
+
+    @Test
+    void acceptsMaximumPageSizeAndRejectsLargerOrInvalidPages() {
+        UUID customerId = UUID.randomUUID();
+        when(repository.findAllByCustomerId(eq(customerId), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(1);
+                    return new PageImpl<>(List.of(), pageable, 0);
+                });
+
+        OrderDtos.OrderPageResponse response = controller.all(
+                principal(customerId, "ROLE_CUSTOMER"), 0, OrderController.MAX_PAGE_SIZE, null);
+
+        assertEquals(OrderController.MAX_PAGE_SIZE, response.size());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> controller.all(principal(customerId, "ROLE_CUSTOMER"), 0,
+                        OrderController.MAX_PAGE_SIZE + 1, null)).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> controller.all(principal(customerId, "ROLE_CUSTOMER"), -1, 20, null)).getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ResponseStatusException.class,
+                () -> controller.all(principal(customerId, "ROLE_CUSTOMER"), 0, 0, null)).getStatusCode());
+    }
+
+    @Test
+    void statusFilterRemainsScopedToAuthenticatedCustomer() {
+        UUID customerId = UUID.randomUUID();
+        UUID otherCustomerId = UUID.randomUUID();
+        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.PENDING)).thenReturn(2L);
+        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.CONFIRMED)).thenReturn(3L);
+        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.REJECTED)).thenReturn(1L);
+        when(repository.findAllByCustomerIdAndStatus(eq(customerId), eq(OrderStatus.CONFIRMED),
+                any(Pageable.class))).thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(2);
+                    return new PageImpl<>(List.of(), pageable, 0);
+                });
+
+        OrderDtos.OrderPageResponse response = controller.all(
+                principal(customerId, "ROLE_CUSTOMER"), 0, 20, OrderStatus.CONFIRMED);
+
+        assertEquals(new OrderDtos.OrderStatusSummary(2, 3, 1), response.statusSummary());
+        verify(repository).findAllByCustomerIdAndStatus(eq(customerId), eq(OrderStatus.CONFIRMED),
+                any(Pageable.class));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never())
+                .findAllByCustomerIdAndStatus(eq(otherCustomerId), eq(OrderStatus.CONFIRMED),
+                        any(Pageable.class));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void adminCanFilterAllOrdersByStatus() {
+        when(repository.findAllByStatus(eq(OrderStatus.REJECTED), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(1);
+                    return new PageImpl<>(List.of(), pageable, 0);
+                });
+
+        controller.all(principal(UUID.randomUUID(), "ROLE_ADMIN"), 0, 20, OrderStatus.REJECTED);
+
+        verify(repository).findAllByStatus(eq(OrderStatus.REJECTED), any(Pageable.class));
+    }
+
+    private static OrderEntity order(UUID customerId) {
+        OrderEntity order = new OrderEntity(customerId, UUID.randomUUID(), 1);
+        ReflectionTestUtils.setField(order, "id", UUID.randomUUID());
+        return order;
     }
 
     private static Jwt principal(UUID userId, String role) {

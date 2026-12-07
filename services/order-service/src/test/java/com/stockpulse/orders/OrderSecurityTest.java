@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.MediaType;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -86,16 +88,38 @@ class OrderSecurityTest {
     }
 
     @Test
-    void customersCanOnlyListTheirOwnOrdersAndAdminsCanListAll() throws Exception {
+    void customerOrderListIsScopedToAuthenticatedCustomer() throws Exception {
         UUID customerId = UUID.randomUUID();
+        when(repository.findAllByCustomerId(org.mockito.ArgumentMatchers.eq(customerId),
+                any(Pageable.class))).thenAnswer(invocation ->
+                Page.empty(invocation.getArgument(1)));
 
         mockMvc.perform(get("/api/orders").with(customer(customerId)))
                 .andExpect(status().isOk());
-        verify(repository).findAllByCustomerIdOrderByCreatedAtDesc(customerId);
+        verify(repository).findAllByCustomerId(org.mockito.ArgumentMatchers.eq(customerId),
+                any(Pageable.class));
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).findAll(any(Pageable.class));
+    }
 
+    @Test
+    void adminOrderListIsUnscoped() throws Exception {
+        when(repository.findAll(any(Pageable.class))).thenAnswer(invocation ->
+                Page.empty(invocation.getArgument(0)));
         mockMvc.perform(get("/api/orders").with(admin()))
                 .andExpect(status().isOk());
-        verify(repository).findAllByOrderByCreatedAtDesc();
+        verify(repository).findAll(any(Pageable.class));
+    }
+
+    @Test
+    void rejectsInvalidOrderFiltersAndPagination() throws Exception {
+        UUID customerId = UUID.randomUUID();
+
+        mockMvc.perform(get("/api/orders?status=COMPLETE").with(customer(customerId)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/orders?page=-1").with(customer(customerId)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/orders?size=101").with(customer(customerId)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

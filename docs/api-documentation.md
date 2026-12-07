@@ -64,7 +64,7 @@ Update details with `PUT /api/products/{id}` using `sku`, `name`, `category`, an
 
 | Method | Path | Access | Success |
 |---|---|---|---|
-| `GET` | `/api/orders` | CUSTOMER or ADMIN | `200`; customer gets own orders, admin gets all |
+| `GET` | `/api/orders` | CUSTOMER or ADMIN | `200`; paginated history, customer gets own orders, admin gets all |
 | `GET` | `/api/orders/{id}` | CUSTOMER or ADMIN | `200` for own order/admin, otherwise `404` |
 | `POST` | `/api/orders` | CUSTOMER | `201`, initially `PENDING` |
 
@@ -78,6 +78,10 @@ Create an order:
 ```
 
 The owner UUID comes from the authenticated token and is not accepted from the request. The order response includes `id`, `productId`, `quantity`, `status`, `createdAt`, and `updatedAt`. Quantity must be positive. Creation is asynchronous: poll `GET /api/orders/{id}` until `CONFIRMED` or `REJECTED`. Insufficient inventory is rejected by Inventory Service.
+
+Order history accepts zero-based `page` (default `0`), `size` (default `20`, maximum `100`), and optional `status` (`PENDING`, `CONFIRMED`, or `REJECTED`) query parameters. Negative pages, sizes outside `1`–`100`, and unknown statuses return `400`. Results sort by creation time descending, then ID descending for stable page boundaries. The response includes `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`, and status totals scoped to the authenticated customer or, for administrators, all orders.
+
+Example: `GET /api/orders?page=1&size=20&status=CONFIRMED`
 
 The services use Spring's HTTP error responses for validation, authorization, missing records, conflicts, and broker errors; clients should handle non-2xx responses rather than relying on one custom error JSON schema.
 

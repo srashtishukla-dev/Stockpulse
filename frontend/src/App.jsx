@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const ORDER_API = '';
 const INVENTORY_API = '';
@@ -101,8 +101,21 @@ function Dashboard({ auth, onSignOut }) {
   const [page, setPage] = useState('Overview');
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [orderPage, setOrderPage] = useState(0);
+  const [orderStatusFilter, setOrderStatusFilter] = useState('All statuses');
+  const [orderPageInfo, setOrderPageInfo] = useState({
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    totalPages: 0,
+    first: true,
+    last: true,
+    statusSummary: { pending: 0, confirmed: 0, rejected: 0 },
+  });
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
@@ -110,29 +123,42 @@ function Dashboard({ auth, onSignOut }) {
   const [editingProduct, setEditingProduct] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('All categories');
   const [statusFilter, setStatusFilter] = useState('All stock');
+  const orderRequestId = useRef(0);
   const isAdmin = auth.user.role === 'ADMIN';
 
   const refresh = useCallback(async () => {
+    const requestId = orderRequestId.current + 1;
+    orderRequestId.current = requestId;
     setError('');
+    setOrdersError('');
     try {
-      const [productRows, orderRows, analyticsRow] = await Promise.all([
+      const orderParams = new URLSearchParams({ page: String(orderPage), size: '20' });
+      if (orderStatusFilter !== 'All statuses') orderParams.set('status', orderStatusFilter);
+      const [productRows, orderResult, analyticsRow] = await Promise.all([
         request(`${INVENTORY_API}/api/products`, {}, auth.accessToken),
-        request(`${ORDER_API}/api/orders`, {}, auth.accessToken),
+        request(`${ORDER_API}/api/orders?${orderParams}`, {}, auth.accessToken),
         isAdmin ? request('/api/products/admin/analytics', {}, auth.accessToken) : Promise.resolve(null),
       ]);
+      if (requestId !== orderRequestId.current) return;
       setProducts(productRows);
-      setOrders(orderRows);
+      setOrders(orderResult.content);
+      setOrderPageInfo(orderResult);
       setAnalytics(analyticsRow);
     } catch (err) {
+      if (requestId !== orderRequestId.current) return;
       if (err.status === 401) {
         onSignOut('Your session expired. Sign in again to continue.');
       } else {
         setError(`${err.message}. Check that the services are running and try again.`);
+        setOrdersError(err.message);
       }
     } finally {
-      setLoading(false);
+      if (requestId === orderRequestId.current) {
+        setLoading(false);
+        setOrdersLoading(false);
+      }
     }
-  }, [auth.accessToken, isAdmin, onSignOut]);
+  }, [auth.accessToken, isAdmin, onSignOut, orderPage, orderStatusFilter]);
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
@@ -161,8 +187,23 @@ function Dashboard({ auth, onSignOut }) {
 
   const go = (next) => {
     setPage(next);
+    if (next !== 'Orders') {
+      setOrderPage(0);
+      setOrderStatusFilter('All statuses');
+    }
     setError('');
     setNotice('');
+  };
+
+  const changeOrderPage = (nextPage) => {
+    setOrdersLoading(true);
+    setOrderPage(nextPage);
+  };
+
+  const changeOrderStatusFilter = (nextStatus) => {
+    setOrdersLoading(true);
+    setOrderStatusFilter(nextStatus);
+    setOrderPage(0);
   };
 
   async function saveProduct(event) {
@@ -246,6 +287,9 @@ function Dashboard({ auth, onSignOut }) {
         body: JSON.stringify({ productId: form.get('productId'), quantity: Number(form.get('quantity')) }),
       }, auth.accessToken);
       setPage('Orders');
+      setOrderPage(0);
+      setOrderStatusFilter('All statuses');
+      setOrdersLoading(true);
       setError('');
       setNotice(`Order ${order.id.slice(0, 8)} created. Inventory is processing it now.`);
       void trackOrder(order.id);
@@ -294,7 +338,7 @@ function Dashboard({ auth, onSignOut }) {
           {nav.map((section) => <div className="nav-section" key={section.title}>
             <div className="nav-heading">{section.title}</div>
             {section.items.map((item) => <button key={item.label} className={`nav-item ${page === item.label ? 'active' : ''}`} onClick={() => go(item.label)}>
-              <Icon name={item.icon} /><span>{item.label}</span>{item.label === 'Orders' && orders.length > 0 && <span className="nav-count">{orders.length}</span>}
+              <Icon name={item.icon} /><span>{item.label}</span>              {item.label === 'Orders' && orderPageInfo.totalElements > 0 && <span className="nav-count">{orderPageInfo.totalElements}</span>}
             </button>)}
           </div>)}
         </nav>
@@ -329,7 +373,7 @@ function Dashboard({ auth, onSignOut }) {
 
           {page === 'Overview' && (isAdmin
             ? <Overview products={products} orders={orders} stats={stats} loading={loading} onNavigate={go} />
-            : <CustomerOverview orders={orders} products={products} onNavigate={go} />)}
+            : <CustomerOverview orders={orders} products={products} orderPageInfo={orderPageInfo} onNavigate={go} />)}
           {page === 'Products' && <Products
             products={filteredProducts}
             categories={categories}
@@ -346,7 +390,18 @@ function Dashboard({ auth, onSignOut }) {
             onDelete={deleteProduct}
             onClose={() => { setShowProductForm(false); setEditingProduct(null); }}
           />}
-          {page === 'Orders' && <Orders orders={filteredOrders} products={products} isAdmin={isAdmin} />}
+          {page === 'Orders' && <Orders
+            orders={filteredOrders}
+            products={products}
+            isAdmin={isAdmin}
+            pageInfo={orderPageInfo}
+            statusFilter={orderStatusFilter}
+            loading={ordersLoading}
+            error={ordersError}
+            onStatusFilter={changeOrderStatusFilter}
+            onPageChange={changeOrderPage}
+            onRetry={refresh}
+          />}
           {page === 'Create order' && !isAdmin && <CreateOrder products={products} onSubmit={createOrder} onCancel={() => go('Orders')} />}
           {page === 'Order activity' && isAdmin && <Activity orders={orders} products={products} />}
         </section>
@@ -382,13 +437,11 @@ function Overview({ products, orders, stats, loading, onNavigate }) {
   </>;
 }
 
-function CustomerOverview({ orders, products, onNavigate }) {
-  const pending = orders.filter((order) => order.status === 'PENDING').length;
-  const confirmed = orders.filter((order) => order.status === 'CONFIRMED').length;
-  const rejected = orders.filter((order) => order.status === 'REJECTED').length;
+function CustomerOverview({ orders, products, orderPageInfo, onNavigate }) {
+  const { pending, confirmed, rejected } = orderPageInfo.statusSummary;
   return <>
     <div className="stats-grid customer-stats">
-      <StatCard label="Your orders" value={number(orders.length)} foot="Order history" icon="orders" tone="blue" />
+      <StatCard label="Your orders" value={number(orderPageInfo.totalElements)} foot="Order history" icon="orders" tone="blue" />
       <StatCard label="Processing" value={number(pending)} foot="Awaiting inventory" icon="activity" tone="amber" />
       <StatCard label="Confirmed" value={number(confirmed)} foot="Successfully reserved" icon="trend" tone="green" />
       <StatCard label="Rejected" value={number(rejected)} foot="Unavailable stock" icon="alert" tone={rejected ? 'red' : 'green'} />
@@ -518,9 +571,35 @@ function ProductRow({ product, isAdmin, onEdit, onStock, onDelete }) {
   </tr>;
 }
 
-function Orders({ orders, products, isAdmin }) {
-  return <section className="panel table-panel"><div className="panel-header"><div><h2>{isAdmin ? 'All orders' : 'Your orders'}</h2><p>{isAdmin ? 'Every request and its latest inventory status' : 'Only your orders are shown here'}</p></div><div className="orders-total">{orders.length} total</div></div>
-    {orders.length ? <OrderTable orders={orders} products={products} /> : <Empty title="No orders found" note="Create an order to start the inventory workflow." />}
+function Orders({
+  orders, products, isAdmin, pageInfo, statusFilter, loading, error,
+  onStatusFilter, onPageChange, onRetry,
+}) {
+  const start = pageInfo.totalElements === 0 ? 0 : pageInfo.page * pageInfo.size + 1;
+  const end = Math.min((pageInfo.page + 1) * pageInfo.size, pageInfo.totalElements);
+  return <section className="panel table-panel"><div className="panel-header order-panel-header">
+    <div><h2>{isAdmin ? 'All orders' : 'Your orders'}</h2><p>{isAdmin ? 'Every request and its latest inventory status' : 'Only your orders are shown here'}</p></div>
+    <label className="order-status-filter">Status
+      <select aria-label="Filter orders by status" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}>
+        <option>All statuses</option><option value="PENDING">Pending</option>
+        <option value="CONFIRMED">Confirmed</option><option value="REJECTED">Rejected</option>
+      </select>
+    </label>
+  </div>
+    {error
+      ? <div className="order-load-error" role="alert">Could not load orders: {error}<button className="text-button" onClick={onRetry}>Retry</button></div>
+      : orders.length
+        ? <OrderTable orders={orders} products={products} />
+        : <Empty title={loading ? 'Loading orders…' : statusFilter === 'All statuses' ? 'No orders yet' : 'No orders match this status'}
+          note={loading ? 'Fetching your latest order history.' : 'Create an order or choose a different status filter.'} />}
+    <div className="order-pagination">
+      <span aria-live="polite">{loading ? 'Loading…' : `${number(start)}–${number(end)} of ${number(pageInfo.totalElements)}`}</span>
+      <div className="order-pagination-actions">
+        <button type="button" onClick={() => onPageChange(pageInfo.page - 1)} disabled={loading || pageInfo.first}>Previous</button>
+        <span>Page {pageInfo.totalPages === 0 ? 0 : pageInfo.page + 1} of {pageInfo.totalPages}</span>
+        <button type="button" onClick={() => onPageChange(pageInfo.page + 1)} disabled={loading || pageInfo.last}>Next</button>
+      </div>
+    </div>
   </section>;
 }
 
