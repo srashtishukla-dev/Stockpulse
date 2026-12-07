@@ -3,6 +3,9 @@ package com.stockpulse.inventory;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -12,6 +15,8 @@ import static com.stockpulse.inventory.InventoryDtos.*;
 @RestController
 @RequestMapping("/api/products")
 public class InventoryController {
+    static final int MAX_PAGE_SIZE = 100;
+
     private final ProductRepository repository;
     private final InventoryApplicationService service;
 
@@ -30,6 +35,35 @@ public class InventoryController {
     @GetMapping
     public List<ProductResponse> all() {
         return repository.findAllByOrderByNameAsc().stream().map(ProductResponse::from).toList();
+    }
+
+    @GetMapping("/page")
+    public ProductPageResponse page(@RequestParam(defaultValue = "0") int page,
+                                    @RequestParam(defaultValue = "20") int size,
+                                    @RequestParam(required = false) String search,
+                                    @RequestParam(required = false) String category,
+                                    @RequestParam(required = false) StockStatus stockStatus) {
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page number must be zero or greater");
+        }
+        if (size < 1 || size > MAX_PAGE_SIZE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Page size must be between 1 and " + MAX_PAGE_SIZE);
+        }
+        if (search != null && search.length() > 160) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Search must be 160 characters or fewer");
+        }
+        if (category != null && category.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category must be 100 characters or fewer");
+        }
+
+        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        String normalizedCategory = category == null || category.isBlank() ? null : category.trim();
+        Sort stableSort = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
+        Page<Product> result = repository.searchProducts(normalizedSearch, normalizedCategory,
+                stockStatus == null ? null : stockStatus.name(),
+                PageRequest.of(page, size, stableSort));
+        return ProductPageResponse.from(result);
     }
 
     @GetMapping("/admin/session")

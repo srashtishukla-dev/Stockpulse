@@ -38,6 +38,7 @@ The response contains `accessToken`, `tokenType`, `expiresAt`, and a `user` obje
 | Method | Path | Access | Success |
 |---|---|---|---|
 | `GET` | `/api/products` | Public | `200`, products sorted by name |
+| `GET` | `/api/products/page` | Public | `200`, filtered product page |
 | `GET` | `/api/products/{id}` | Public | `200`, or `404` |
 | `GET` | `/api/products/admin/session` | ADMIN | `204`; confirms a valid administrator token |
 | `GET` | `/api/products/admin/analytics` | ADMIN | `200`, inventory totals and value |
@@ -59,6 +60,10 @@ Create a product:
 ```
 
 Update details with `PUT /api/products/{id}` using `sku`, `name`, `category`, and `price`. Set stock with `PUT /api/products/{id}/stock` and `{"quantityOnHand":15}`. A product response includes `id`, `sku`, `name`, `category`, `price`, `quantityOnHand`, `stockStatus`, and `createdAt`. Stock status is `OUT_OF_STOCK` at zero, `LOW_STOCK` from one through ten units, and `IN_STOCK` above ten. Prices must be non-negative with up to two fractional digits; stock must be a non-negative integer; SKU, name, and category must be nonblank. SKU is unique. Deleting a stocked product returns `409`.
+
+The existing `GET /api/products` response remains an unpaginated array. Use `GET /api/products/page` for catalog browsing. It accepts zero-based `page` (default `0`), `size` (default `20`, maximum `100`), optional `search` (case-insensitive match against product name or SKU), optional exact `category` (case-insensitive), and optional `stockStatus` (`IN_STOCK`, `LOW_STOCK`, or `OUT_OF_STOCK`). Negative pages, sizes outside `1`–`100`, search text over 160 characters, categories over 100 characters, and unknown stock statuses return `400`. Results sort by name ascending and then ID ascending for stable page boundaries. The response includes `content`, `page`, `size`, `totalElements`, and `totalPages`.
+
+Example: `GET /api/products/page?page=1&size=20&search=mouse&category=Electronics&stockStatus=LOW_STOCK`
 
 ## Orders
 

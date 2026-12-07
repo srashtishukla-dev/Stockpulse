@@ -18,9 +18,9 @@ Set-Location ..
 docker compose config --quiet
 ```
 
-Order tests cover status transitions, event publication/failure, role restrictions, customer order filtering, and cross-customer lookup rejection. Inventory tests cover stock reservation/idempotency, product updates, seed data, JWT-protected ADMIN mutations/analytics, and CORS. User tests cover registration, duplicate email, BCrypt hashing, customer/admin login, JWT issue/validation/tampering, profile authorization, and configured ADMIN initialization.
+Order tests cover status transitions, event publication/failure, role restrictions, customer order filtering, and cross-customer lookup rejection. Inventory tests cover stock reservation/idempotency, product updates, seed data, paginated product search/filtering and metadata, JWT-protected ADMIN mutations/analytics, and CORS. User tests cover registration, duplicate email, BCrypt hashing, customer/admin login, JWT issue/validation/tampering, profile authorization, and configured ADMIN initialization.
 
-Tests use mocks and MockMvc; they do not start a real PostgreSQL/Kafka integration environment. The Compose workflow builds images and validates configuration, but does not run a full end-to-end stack in CI.
+Most tests use mocks and MockMvc; inventory repository paging/filtering tests use an isolated H2 database. The suite does not start a real PostgreSQL/Kafka integration environment. The Compose workflow builds images and validates configuration, but does not run a full end-to-end stack in CI.
 
 ## Manual end-to-end check
 

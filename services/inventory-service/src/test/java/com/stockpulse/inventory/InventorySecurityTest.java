@@ -1,9 +1,11 @@
 package com.stockpulse.inventory;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -11,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
@@ -27,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -136,6 +142,63 @@ class InventorySecurityTest {
                                 {"sku":"TEST-001","name":"%s","category":"Test","price":12.50,"quantityOnHand":3}
                                 """.formatted(longName)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void paginatesProductsAndReturnsFilteringMetadata() throws Exception {
+        Product product = new Product("ELEC-MOUSE", "Wireless Mouse", "Electronics",
+                new BigDecimal("25.00"), 8);
+        org.springframework.test.util.ReflectionTestUtils.setField(product, "id", UUID.randomUUID());
+        when(products.searchProducts(eq("mouse"), eq("Electronics"), eq(StockStatus.LOW_STOCK.name()),
+                any(Pageable.class))).thenAnswer(invocation -> {
+                    Pageable pageable = invocation.getArgument(3);
+                    return new PageImpl<>(List.of(product), pageable, 41);
+                });
+
+        mockMvc.perform(get("/api/products/page")
+                        .param("page", "1")
+                        .param("size", "20")
+                        .param("search", "mouse")
+                        .param("category", "Electronics")
+                        .param("stockStatus", "LOW_STOCK"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value("Wireless Mouse"))
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.totalElements").value(41))
+                .andExpect(jsonPath("$.totalPages").value(3));
+
+        org.mockito.ArgumentCaptor<Pageable> pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(products).searchProducts(eq("mouse"), eq("Electronics"), eq(StockStatus.LOW_STOCK.name()),
+                pageable.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of(Sort.Order.asc("name"), Sort.Order.asc("id")),
+                pageable.getValue().getSort().stream().toList());
+    }
+
+    @Test
+    void rejectsInvalidPaginationAndFilterParameters() throws Exception {
+        mockMvc.perform(get("/api/products/page").param("page", "-1"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/page").param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/page").param("stockStatus", "UNKNOWN"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/page").param("search", "x".repeat(161)))
+                .andExpect(status().isBadRequest());
+
+        verify(products, never()).searchProducts(any(), any(), any(), any());
+    }
+
+    @Test
+    void keepsLegacyProductsEndpointAsAnUnpaginatedList() throws Exception {
+        when(products.findAllByOrderByNameAsc()).thenReturn(List.of(
+                new Product("SKU-1", "Mouse", "Electronics", new BigDecimal("15.00"), 4)));
+
+        mockMvc.perform(get("/api/products"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("Mouse"));
     }
 
     @Test

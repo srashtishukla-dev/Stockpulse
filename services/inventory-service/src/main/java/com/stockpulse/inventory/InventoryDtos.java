@@ -8,7 +8,9 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 
 public final class InventoryDtos {
     private InventoryDtos() {}
@@ -30,6 +32,13 @@ public final class InventoryDtos {
             String status = quantity == 0 ? "OUT_OF_STOCK" : quantity <= 10 ? "LOW_STOCK" : "IN_STOCK";
             return new ProductResponse(product.getId(), product.getSku(), product.getName(),
                     product.getCategory(), product.getPrice(), quantity, status, product.getCreatedAt());
+        }
+    }
+    public record ProductPageResponse(List<ProductResponse> content, int page, int size,
+                                      long totalElements, int totalPages) {
+        static ProductPageResponse from(Page<Product> result) {
+            return new ProductPageResponse(result.map(ProductResponse::from).getContent(),
+                    result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
         }
     }
     public record InventoryAnalyticsResponse(long totalProducts, long totalStockUnits, long lowStockProducts,

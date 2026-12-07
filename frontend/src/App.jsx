@@ -100,6 +100,15 @@ function App() {
 function Dashboard({ auth, onSignOut }) {
   const [page, setPage] = useState('Overview');
   const [products, setProducts] = useState([]);
+  const [productPage, setProductPage] = useState({
+    content: [],
+    page: 0,
+    size: 20,
+    totalElements: 0,
+    totalPages: 0,
+  });
+  const [productPageNumber, setProductPageNumber] = useState(0);
+  const [productPageLoading, setProductPageLoading] = useState(true);
   const [orders, setOrders] = useState([]);
   const [orderPage, setOrderPage] = useState(0);
   const [orderStatusFilter, setOrderStatusFilter] = useState('All statuses');
@@ -119,12 +128,22 @@ function Dashboard({ auth, onSignOut }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
+  const [productSearch, setProductSearch] = useState('');
   const [showProductForm, setShowProductForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('All categories');
   const [statusFilter, setStatusFilter] = useState('All stock');
   const orderRequestId = useRef(0);
   const isAdmin = auth.user.role === 'ADMIN';
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setProductPageLoading(true);
+      setProductSearch(query.trim());
+      setProductPageNumber(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const refresh = useCallback(async () => {
     const requestId = orderRequestId.current + 1;
@@ -134,13 +153,19 @@ function Dashboard({ auth, onSignOut }) {
     try {
       const orderParams = new URLSearchParams({ page: String(orderPage), size: '20' });
       if (orderStatusFilter !== 'All statuses') orderParams.set('status', orderStatusFilter);
-      const [productRows, orderResult, analyticsRow] = await Promise.all([
+      const productParams = new URLSearchParams({ page: String(productPageNumber), size: '20' });
+      if (productSearch) productParams.set('search', productSearch);
+      if (categoryFilter !== 'All categories') productParams.set('category', categoryFilter);
+      if (statusFilter !== 'All stock') productParams.set('stockStatus', statusFilter);
+      const [productRows, productPageResult, orderResult, analyticsRow] = await Promise.all([
         request(`${INVENTORY_API}/api/products`, {}, auth.accessToken),
+        request(`${INVENTORY_API}/api/products/page?${productParams}`, {}, auth.accessToken),
         request(`${ORDER_API}/api/orders?${orderParams}`, {}, auth.accessToken),
         isAdmin ? request('/api/products/admin/analytics', {}, auth.accessToken) : Promise.resolve(null),
       ]);
       if (requestId !== orderRequestId.current) return;
       setProducts(productRows);
+      setProductPage(productPageResult);
       setOrders(orderResult.content);
       setOrderPageInfo(orderResult);
       setAnalytics(analyticsRow);
@@ -156,15 +181,24 @@ function Dashboard({ auth, onSignOut }) {
       if (requestId === orderRequestId.current) {
         setLoading(false);
         setOrdersLoading(false);
+        setProductPageLoading(false);
       }
     }
-  }, [auth.accessToken, isAdmin, onSignOut, orderPage, orderStatusFilter]);
+  }, [auth.accessToken, categoryFilter, isAdmin, onSignOut, orderPage, orderStatusFilter,
+    productPageNumber, productSearch, statusFilter]);
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
     const timer = window.setInterval(refresh, 5000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+  useEffect(() => {
+    if (productPage.totalPages === 0 && productPageNumber > 0) {
+      setProductPageNumber(0);
+    } else if (productPageNumber >= productPage.totalPages && productPage.totalPages > 0) {
+      setProductPageNumber(productPage.totalPages - 1);
+    }
+  }, [productPage.totalPages, productPageNumber]);
   useEffect(() => {
     if (!notice) return undefined;
     const timer = window.setTimeout(() => setNotice(''), 4000);
@@ -204,6 +238,23 @@ function Dashboard({ auth, onSignOut }) {
     setOrdersLoading(true);
     setOrderStatusFilter(nextStatus);
     setOrderPage(0);
+  };
+
+  const changeProductPage = (nextPage) => {
+    setProductPageLoading(true);
+    setProductPageNumber(nextPage);
+  };
+
+  const changeCategoryFilter = (nextCategory) => {
+    setProductPageLoading(true);
+    setCategoryFilter(nextCategory);
+    setProductPageNumber(0);
+  };
+
+  const changeStockFilter = (nextStatus) => {
+    setProductPageLoading(true);
+    setStatusFilter(nextStatus);
+    setProductPageNumber(0);
   };
 
   async function saveProduct(event) {
@@ -309,10 +360,6 @@ function Dashboard({ auth, onSignOut }) {
     items: [{ label: 'Order activity', icon: 'activity' }],
   }] : [])];
   const categories = [...new Set(products.map((product) => product.category))].sort();
-  const filteredProducts = products.filter((product) =>
-    `${product.name} ${product.sku} ${product.category}`.toLowerCase().includes(query.toLowerCase())
-    && (categoryFilter === 'All categories' || product.category === categoryFilter)
-    && (statusFilter === 'All stock' || stockStatus(product) === statusFilter));
   const filteredOrders = orders.filter((order) =>
     `${order.id} ${order.productId} ${order.status}`.toLowerCase().includes(query.toLowerCase()));
   const pageTitles = {
@@ -352,7 +399,7 @@ function Dashboard({ auth, onSignOut }) {
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={15} /><strong>{page}</strong></div>
           <div className="top-actions">
-            <label className="searchbox"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." aria-label="Search current data" /><kbd>⌘ K</kbd></label>
+            <label className="searchbox"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products or orders..." aria-label="Search products by name or SKU and orders" /><kbd>⌘ K</kbd></label>
             <button className="icon-button" onClick={refresh} aria-label="Refresh data"><Icon name="refresh" /></button>
             <button className="admin-access" onClick={() => onSignOut('')}>
               <Icon name="lock" size={15} />Sign out
@@ -375,12 +422,15 @@ function Dashboard({ auth, onSignOut }) {
             ? <Overview products={products} orders={orders} stats={stats} loading={loading} onNavigate={go} />
             : <CustomerOverview orders={orders} products={products} orderPageInfo={orderPageInfo} onNavigate={go} />)}
           {page === 'Products' && <Products
-            products={filteredProducts}
+            products={productPage.content}
+            pageInfo={productPage}
+            loading={productPageLoading}
+            onPageChange={changeProductPage}
             categories={categories}
             categoryFilter={categoryFilter}
-            onCategoryFilter={setCategoryFilter}
+            onCategoryFilter={changeCategoryFilter}
             statusFilter={statusFilter}
-            onStatusFilter={setStatusFilter}
+            onStatusFilter={changeStockFilter}
             showForm={showProductForm}
             editingProduct={editingProduct}
             isAdmin={isAdmin}
@@ -510,14 +560,17 @@ function AuthScreen({ error, onAuthenticate }) {
 }
 
 function Products({
-  products, categories, categoryFilter, onCategoryFilter, statusFilter, onStatusFilter,
+  products, pageInfo, loading, onPageChange, categories, categoryFilter, onCategoryFilter,
+  statusFilter, onStatusFilter,
   showForm, editingProduct, isAdmin, onSave, onEdit, onStock, onDelete, onClose,
 }) {
+  const start = pageInfo.totalElements === 0 ? 0 : pageInfo.page * pageInfo.size + 1;
+  const end = Math.min((pageInfo.page + 1) * pageInfo.size, pageInfo.totalElements);
   return <>
     {showForm && isAdmin && <ProductForm key={editingProduct?.id || 'new-product'} product={editingProduct} onSubmit={onSave} onCancel={onClose} />}
     <section className="panel table-panel">
       <div className="panel-header inventory-panel-header">
-        <div><h2>Product inventory</h2><p>{products.length} products match your filters</p></div>
+        <div><h2>Product inventory</h2><p>{number(pageInfo.totalElements)} products match your filters</p></div>
         <span className="table-caption">{isAdmin ? 'Administrator controls enabled' : 'Live availability · managed by StockPulse'}</span>
       </div>
       <div className="inventory-filters">
@@ -530,7 +583,15 @@ function Products({
       </div>
       {products.length ? <div className="table-scroll"><table className="inventory-table"><thead><tr><th>PRODUCT</th><th>SKU</th><th>CATEGORY</th><th>PRICE</th><th>AVAILABLE</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>
         {products.map((product) => <ProductRow key={product.id} product={product} isAdmin={isAdmin} onEdit={onEdit} onStock={onStock} onDelete={onDelete} />)}
-      </tbody></table></div> : <Empty title="No products match" note="Adjust the search or filters, or add a product to your catalog." />}
+      </tbody></table></div> : <Empty title={loading ? 'Loading products…' : 'No products match'} note="Adjust the search or filters, or add a product to your catalog." />}
+      <div className="order-pagination">
+        <span aria-live="polite">{loading ? 'Loading…' : `${number(start)}–${number(end)} of ${number(pageInfo.totalElements)}`}</span>
+        <div className="order-pagination-actions">
+          <button type="button" onClick={() => onPageChange(pageInfo.page - 1)} disabled={loading || pageInfo.page === 0}>Previous</button>
+          <span>Page {pageInfo.totalPages === 0 ? 0 : pageInfo.page + 1} of {pageInfo.totalPages}</span>
+          <button type="button" onClick={() => onPageChange(pageInfo.page + 1)} disabled={loading || pageInfo.page + 1 >= pageInfo.totalPages}>Next</button>
+        </div>
+      </div>
     </section>
   </>;
 }
