@@ -15,6 +15,9 @@ public class OrderApplicationService {
 
     @Transactional
     public OrderEntity create(UUID customerId, UUID productId, int quantity) {
+        if (customerId == null || productId == null || quantity < 1) {
+            throw new IllegalArgumentException("An order requires a customer, product, and positive quantity");
+        }
         return repository.save(new OrderEntity(customerId, productId, quantity));
     }
 

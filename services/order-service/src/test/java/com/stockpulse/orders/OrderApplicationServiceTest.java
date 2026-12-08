@@ -3,6 +3,7 @@ package com.stockpulse.orders;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.stockpulse.events.OrderStatusUpdatedEvent;
@@ -13,6 +14,17 @@ import org.junit.jupiter.api.Test;
 class OrderApplicationServiceTest {
     private final OrderRepository repository = mock(OrderRepository.class);
     private final OrderApplicationService service = new OrderApplicationService(repository);
+
+    @Test
+    void rejectsOrderCreationWithoutRequiredDetails() {
+        UUID customerId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+
+        assertThrows(IllegalArgumentException.class, () -> service.create(null, productId, 1));
+        assertThrows(IllegalArgumentException.class, () -> service.create(customerId, null, 1));
+        assertThrows(IllegalArgumentException.class, () -> service.create(customerId, productId, 0));
+        verifyNoInteractions(repository);
+    }
 
     @Test
     void appliesTerminalStatusToPendingOrder() {
