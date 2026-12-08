@@ -1,6 +1,7 @@
 package com.stockpulse.inventory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -11,11 +12,16 @@ import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @DataJpaTest
 class ProductRepositoryTest {
     @Autowired
     private ProductRepository repository;
+
+    @Autowired
+    private ProcessedOrderRepository processedOrders;
 
     @BeforeEach
     void setUp() {
@@ -97,5 +103,16 @@ class ProductRepositoryTest {
         assertEquals(List.of(11), repository.searchProducts(
                         null, null, StockStatus.IN_STOCK.name(), PageRequest.of(0, 20))
                 .getContent().stream().map(Product::getQuantityOnHand).toList());
+    }
+
+    @Test
+    void reportsDuplicateSkuAsAConflict() {
+        InventoryApplicationService service = new InventoryApplicationService(repository, processedOrders);
+        service.createProduct("DUPLICATE-SKU", "First", "Test", BigDecimal.ONE, 1);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.createProduct("DUPLICATE-SKU", "Second", "Test", BigDecimal.ONE, 1));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
     }
 }
