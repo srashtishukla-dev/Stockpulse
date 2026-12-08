@@ -55,6 +55,14 @@ class OrderApplicationServiceTest {
     }
 
     @Test
+    void rejectsStatusEventWithoutEventId() {
+        OrderStatusUpdatedEvent event = new OrderStatusUpdatedEvent(
+                null, UUID.randomUUID(), UUID.randomUUID(), 1, "CONFIRMED");
+
+        assertThrows(IllegalArgumentException.class, () -> service.updateStatus(event));
+    }
+
+    @Test
     void rejectsStatusEventWithOrderDetailsThatDoNotMatch() {
         UUID orderId = UUID.randomUUID();
         UUID productId = UUID.randomUUID();

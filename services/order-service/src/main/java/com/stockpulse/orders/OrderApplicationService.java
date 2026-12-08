@@ -20,7 +20,8 @@ public class OrderApplicationService {
 
     @Transactional
     public void updateStatus(OrderStatusUpdatedEvent event) {
-        if (event == null || event.orderId() == null || event.productId() == null || event.quantity() <= 0) {
+        if (event == null || event.eventId() == null || event.orderId() == null
+                || event.productId() == null || event.quantity() <= 0) {
             throw new IllegalArgumentException("Order status event must include valid order details");
         }
 
