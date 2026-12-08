@@ -107,13 +107,10 @@ public class OrderController {
     }
 
     private OrderStatusSummary statusSummary(UUID customerId) {
-        if (customerId == null) {
-            return new OrderStatusSummary(repository.countByStatus(OrderStatus.PENDING),
-                    repository.countByStatus(OrderStatus.CONFIRMED),
-                    repository.countByStatus(OrderStatus.REJECTED));
-        }
-        return new OrderStatusSummary(repository.countByCustomerIdAndStatus(customerId, OrderStatus.PENDING),
-                repository.countByCustomerIdAndStatus(customerId, OrderStatus.CONFIRMED),
-                repository.countByCustomerIdAndStatus(customerId, OrderStatus.REJECTED));
+        OrderStatusCounts counts = customerId == null
+                ? repository.countStatusSummary(OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.REJECTED)
+                : repository.countStatusSummaryByCustomerId(
+                        customerId, OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.REJECTED);
+        return new OrderStatusSummary(counts.pending(), counts.confirmed(), counts.rejected());
     }
 }

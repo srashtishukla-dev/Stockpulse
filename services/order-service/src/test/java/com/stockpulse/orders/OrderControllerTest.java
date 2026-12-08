@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -33,6 +34,16 @@ class OrderControllerTest {
     private final OrderApplicationService service = mock(OrderApplicationService.class);
     private final KafkaTemplate<String, Object> kafka = mock(KafkaTemplate.class);
     private final OrderController controller = new OrderController(repository, service, kafka, TOPIC);
+
+    @BeforeEach
+    void setUpStatusSummaries() {
+        when(repository.countStatusSummary(eq(OrderStatus.PENDING), eq(OrderStatus.CONFIRMED),
+                eq(OrderStatus.REJECTED)))
+                .thenReturn(new OrderStatusCounts(0, 0, 0));
+        when(repository.countStatusSummaryByCustomerId(any(UUID.class), eq(OrderStatus.PENDING),
+                eq(OrderStatus.CONFIRMED), eq(OrderStatus.REJECTED)))
+                .thenReturn(new OrderStatusCounts(0, 0, 0));
+    }
 
     @Test
     void publishesCreatedEventWithOrderKey() throws Exception {
@@ -173,9 +184,8 @@ class OrderControllerTest {
     void statusFilterRemainsScopedToAuthenticatedCustomer() {
         UUID customerId = UUID.randomUUID();
         UUID otherCustomerId = UUID.randomUUID();
-        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.PENDING)).thenReturn(2L);
-        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.CONFIRMED)).thenReturn(3L);
-        when(repository.countByCustomerIdAndStatus(customerId, OrderStatus.REJECTED)).thenReturn(1L);
+        when(repository.countStatusSummaryByCustomerId(customerId, OrderStatus.PENDING,
+                OrderStatus.CONFIRMED, OrderStatus.REJECTED)).thenReturn(new OrderStatusCounts(2, 3, 1));
         when(repository.findAllByCustomerIdAndStatus(eq(customerId), eq(OrderStatus.CONFIRMED),
                 any(Pageable.class))).thenAnswer(invocation -> {
                     Pageable pageable = invocation.getArgument(2);

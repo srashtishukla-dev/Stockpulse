@@ -21,6 +21,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.OctetSequenceKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.SecurityContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -63,6 +64,16 @@ class OrderSecurityTest {
 
     @MockitoBean
     private KafkaTemplate<String, Object> kafka;
+
+    @BeforeEach
+    void setUpStatusSummaries() {
+        when(repository.countStatusSummary(eq(OrderStatus.PENDING), eq(OrderStatus.CONFIRMED),
+                eq(OrderStatus.REJECTED)))
+                .thenReturn(new OrderStatusCounts(0, 0, 0));
+        when(repository.countStatusSummaryByCustomerId(any(UUID.class), eq(OrderStatus.PENDING),
+                eq(OrderStatus.CONFIRMED), eq(OrderStatus.REJECTED)))
+                .thenReturn(new OrderStatusCounts(0, 0, 0));
+    }
 
     @Test
     void acceptsJwtIssuerUsedByUserService() {
