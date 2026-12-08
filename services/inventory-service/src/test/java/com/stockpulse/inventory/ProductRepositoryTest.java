@@ -117,6 +117,18 @@ class ProductRepositoryTest {
     }
 
     @Test
+    void reportsDuplicateSkuOnProductUpdateAsAConflict() {
+        InventoryApplicationService service = new InventoryApplicationService(repository, processedOrders);
+        Product first = service.createProduct("UPDATE-ONE", "First", "Test", BigDecimal.ONE, 1);
+        service.createProduct("UPDATE-TWO", "Second", "Test", BigDecimal.ONE, 1);
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> service.updateProduct(first.getId(), "UPDATE-TWO", "First", "Test", BigDecimal.ONE));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+    }
+
+    @Test
     void searchesWildcardCharactersAsLiteralText() {
         repository.saveAll(List.of(
                 new Product("FAB-100%", "100% Cotton", "Fabric", BigDecimal.ONE, 1),
