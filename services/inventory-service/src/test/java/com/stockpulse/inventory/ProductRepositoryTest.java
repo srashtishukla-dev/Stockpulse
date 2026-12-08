@@ -52,4 +52,28 @@ class ProductRepositoryTest {
         assertEquals(4, result.getTotalElements());
         assertEquals(4, result.getTotalPages());
     }
+
+    @Test
+    void aggregatesInventoryAnalyticsInTheDatabase() {
+        ProductRepository.InventoryTotals totals = repository.inventoryTotals();
+
+        assertEquals(4, totals.getTotalProducts());
+        assertEquals(45, totals.getTotalStockUnits());
+        assertEquals(1, totals.getLowStockProducts());
+        assertEquals(1, totals.getOutOfStockProducts());
+        assertEquals(0, new BigDecimal("1615.00").compareTo(totals.getInventoryValue()));
+    }
+
+    @Test
+    void returnsZeroTotalsForAnEmptyInventory() {
+        repository.deleteAll();
+
+        ProductRepository.InventoryTotals totals = repository.inventoryTotals();
+
+        assertEquals(0, totals.getTotalProducts());
+        assertEquals(0, totals.getTotalStockUnits());
+        assertEquals(0, totals.getLowStockProducts());
+        assertEquals(0, totals.getOutOfStockProducts());
+        assertEquals(0, BigDecimal.ZERO.compareTo(totals.getInventoryValue()));
+    }
 }

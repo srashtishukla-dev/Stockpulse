@@ -80,16 +80,10 @@ public class InventoryApplicationService {
 
     @Transactional(readOnly = true)
     public InventoryDtos.InventoryAnalyticsResponse analytics() {
-        List<Product> inventory = products.findAll();
-        long stockUnits = inventory.stream().mapToLong(Product::getQuantityOnHand).sum();
-        long lowStock = inventory.stream()
-                .filter(product -> product.getQuantityOnHand() > 0 && product.getQuantityOnHand() <= 10).count();
-        long outOfStock = inventory.stream().filter(product -> product.getQuantityOnHand() == 0).count();
-        BigDecimal value = inventory.stream()
-                .map(product -> product.getPrice().multiply(BigDecimal.valueOf(product.getQuantityOnHand())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        ProductRepository.InventoryTotals totals = products.inventoryTotals();
         return new InventoryDtos.InventoryAnalyticsResponse(
-                inventory.size(), stockUnits, lowStock, outOfStock, value);
+                totals.getTotalProducts(), totals.getTotalStockUnits(), totals.getLowStockProducts(),
+                totals.getOutOfStockProducts(), totals.getInventoryValue());
     }
 
     @Transactional

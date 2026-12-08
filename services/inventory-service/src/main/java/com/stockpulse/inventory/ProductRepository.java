@@ -1,6 +1,7 @@
 package com.stockpulse.inventory;
 
 import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProductRepository extends JpaRepository<Product, UUID> {
     List<Product> findAllByOrderByNameAsc();
+
+    @Query("""
+            select count(p) as totalProducts,
+                   coalesce(sum(p.quantityOnHand), 0) as totalStockUnits,
+                   coalesce(sum(case when p.quantityOnHand > 0 and p.quantityOnHand <= 10
+                       then 1 else 0 end), 0) as lowStockProducts,
+                   coalesce(sum(case when p.quantityOnHand = 0 then 1 else 0 end), 0) as outOfStockProducts,
+                   coalesce(sum(p.price * p.quantityOnHand), 0) as inventoryValue
+            from Product p
+            """)
+    InventoryTotals inventoryTotals();
 
     @Query(value = """
             select p from Product p
@@ -50,4 +62,12 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
     Optional<Product> findByIdForUpdate(@Param("id") UUID id);
+
+    interface InventoryTotals {
+        long getTotalProducts();
+        long getTotalStockUnits();
+        long getLowStockProducts();
+        long getOutOfStockProducts();
+        BigDecimal getInventoryValue();
+    }
 }
