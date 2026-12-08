@@ -29,8 +29,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     @Query(value = """
             select p from Product p
             where (:search is null
-                or lower(p.name) like lower(concat('%', :search, '%'))
-                or lower(p.sku) like lower(concat('%', :search, '%')))
+                or lower(p.name) like lower(concat('%', :search, '%')) escape '!'
+                or lower(p.sku) like lower(concat('%', :search, '%')) escape '!')
               and (:category is null or lower(p.category) = lower(:category))
               and (:stockStatus is null
                 or (:stockStatus = 'IN_STOCK'
@@ -43,8 +43,8 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
             countQuery = """
             select count(p) from Product p
             where (:search is null
-                or lower(p.name) like lower(concat('%', :search, '%'))
-                or lower(p.sku) like lower(concat('%', :search, '%')))
+                or lower(p.name) like lower(concat('%', :search, '%')) escape '!'
+                or lower(p.sku) like lower(concat('%', :search, '%')) escape '!')
               and (:category is null or lower(p.category) = lower(:category))
               and (:stockStatus is null
                 or (:stockStatus = 'IN_STOCK'

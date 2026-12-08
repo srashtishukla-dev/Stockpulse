@@ -57,7 +57,8 @@ public class InventoryController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Category must be 100 characters or fewer");
         }
 
-        String normalizedSearch = search == null || search.isBlank() ? null : search.trim();
+        String normalizedSearch = search == null || search.isBlank() ? null
+                : search.trim().replace("!", "!!").replace("%", "!%").replace("_", "!_");
         String normalizedCategory = category == null || category.isBlank() ? null : category.trim();
         Sort stableSort = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
         Page<Product> result = repository.searchProducts(normalizedSearch, normalizedCategory,

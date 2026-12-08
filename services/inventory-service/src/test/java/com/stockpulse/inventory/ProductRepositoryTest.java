@@ -115,4 +115,20 @@ class ProductRepositoryTest {
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
     }
+
+    @Test
+    void searchesWildcardCharactersAsLiteralText() {
+        repository.saveAll(List.of(
+                new Product("FAB-100%", "100% Cotton", "Fabric", BigDecimal.ONE, 1),
+                new Product("FAB-100X", "100X Cotton", "Fabric", BigDecimal.ONE, 1),
+                new Product("ITEM_1", "Item_1", "Test", BigDecimal.ONE, 1),
+                new Product("ITEMX1", "ItemX1", "Test", BigDecimal.ONE, 1)));
+
+        assertEquals(List.of("100% Cotton"), repository.searchProducts(
+                        "100!%", null, null, PageRequest.of(0, 20))
+                .getContent().stream().map(Product::getName).toList());
+        assertEquals(List.of("Item_1"), repository.searchProducts(
+                        "item!_1", null, null, PageRequest.of(0, 20))
+                .getContent().stream().map(Product::getName).toList());
+    }
 }

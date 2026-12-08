@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -237,6 +238,17 @@ class InventorySecurityTest {
                 .andExpect(status().isBadRequest());
 
         verify(products, never()).searchProducts(any(), any(), any(), any());
+    }
+
+    @Test
+    void escapesWildcardCharactersInProductSearch() throws Exception {
+        when(products.searchProducts(eq("100!%"), eq(null), eq(null), any(Pageable.class)))
+                .thenAnswer(invocation -> Page.empty(invocation.getArgument(3)));
+
+        mockMvc.perform(get("/api/products/page").param("search", "100%"))
+                .andExpect(status().isOk());
+
+        verify(products).searchProducts(eq("100!%"), eq(null), eq(null), any(Pageable.class));
     }
 
     @Test
