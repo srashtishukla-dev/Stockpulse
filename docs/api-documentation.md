@@ -38,14 +38,14 @@ The response contains `accessToken`, `tokenType`, `expiresAt`, and a `user` obje
 | Method | Path | Access | Success |
 |---|---|---|---|
 | `GET` | `/api/products` | Public | `200`, products sorted by name |
-| `GET` | `/api/products/page` | Public | `200`, filtered product page |
+| `GET` | `/api/products/page` | Public | `200`, filtered product page; `400` invalid page, size, or filter |
 | `GET` | `/api/products/{id}` | Public | `200`, or `404` |
-| `GET` | `/api/products/admin/session` | ADMIN | `204`; confirms a valid administrator token |
-| `GET` | `/api/products/admin/analytics` | ADMIN | `200`, inventory totals and value |
-| `POST` | `/api/products` | ADMIN | `201`, created product |
-| `PUT` | `/api/products/{id}` | ADMIN | `200`, updated product details |
-| `PUT` | `/api/products/{id}/stock` | ADMIN | `200`, updated product stock |
-| `DELETE` | `/api/products/{id}` | ADMIN | `204`; only when stock is zero |
+| `GET` | `/api/products/admin/session` | ADMIN | `204`; confirms a valid administrator token; `401` unauthenticated, `403` non-admin |
+| `GET` | `/api/products/admin/analytics` | ADMIN | `200`, inventory totals and value; `401` unauthenticated, `403` non-admin |
+| `POST` | `/api/products` | ADMIN | `201`, created product; `400` invalid fields, `401` unauthenticated, `403` non-admin, `409` duplicate SKU |
+| `PUT` | `/api/products/{id}` | ADMIN | `200`, updated product details; `400` invalid fields, `401` unauthenticated, `403` non-admin, `404` missing product, `409` duplicate SKU |
+| `PUT` | `/api/products/{id}/stock` | ADMIN | `200`, updated product stock; `400` invalid quantity, `401` unauthenticated, `403` non-admin, `404` missing product |
+| `DELETE` | `/api/products/{id}` | ADMIN | `204`; only when stock is zero; `401` unauthenticated, `403` non-admin, `404` missing product, `409` stock is nonzero |
 
 Create a product:
 
