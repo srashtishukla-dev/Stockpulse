@@ -104,6 +104,15 @@ public class InventoryApplicationService {
 
         String status = "REJECTED";
         Product product = products.findByIdForUpdate(event.productId()).orElse(null);
+        if (product != null) {
+            existing = processedOrders.findById(event.orderId());
+            if (existing.isPresent()) {
+                ProcessedOrder previous = existing.get();
+                return statusEvent(previous.getOrderId(), previous.getProductId(),
+                        previous.getQuantity(), previous.getStatus());
+            }
+        }
+
         if (product != null && product.getQuantityOnHand() >= event.quantity()) {
             product.setQuantityOnHand(product.getQuantityOnHand() - event.quantity());
             status = "CONFIRMED";

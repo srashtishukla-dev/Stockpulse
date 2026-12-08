@@ -62,6 +62,23 @@ class InventoryApplicationServiceTest {
     }
 
     @Test
+    void rechecksReceiptAfterProductLockForConcurrentRedelivery() {
+        UUID productId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+        Product product = new Product("SKU-LOCKED", "Mouse", "Hardware", new BigDecimal("15.00"), 5);
+        ProcessedOrder receipt = new ProcessedOrder(orderId, productId, 2, "CONFIRMED");
+        when(receipts.findById(orderId)).thenReturn(Optional.empty(), Optional.of(receipt));
+        when(products.findByIdForUpdate(productId)).thenReturn(Optional.of(product));
+
+        var result = service.processOrder(new OrderCreatedEvent(UUID.randomUUID(), orderId, productId, 2));
+
+        assertEquals("CONFIRMED", result.status());
+        assertEquals(5, product.getQuantityOnHand());
+        verify(receipts, times(2)).findById(orderId);
+        verify(receipts, never()).save(any());
+    }
+
+    @Test
     void createsAndUpdatesProductsWithPricesAndNonNegativeStock() {
         Product created = new Product("SKU-3", "Dock", "Accessories", new BigDecimal("79.99"), 4);
         when(products.saveAndFlush(any(Product.class))).thenReturn(created);
