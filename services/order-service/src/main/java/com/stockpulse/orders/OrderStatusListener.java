@@ -17,6 +17,6 @@ public class OrderStatusListener {
         if (event == null || event.orderId() == null) {
             throw new IllegalArgumentException("Order status event must include an order ID");
         }
-        service.updateStatus(event.orderId(), event.status());
+        service.updateStatus(event);
     }
 }

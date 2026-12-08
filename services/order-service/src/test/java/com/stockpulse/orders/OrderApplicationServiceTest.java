@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.stockpulse.events.OrderStatusUpdatedEvent;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -16,10 +17,11 @@ class OrderApplicationServiceTest {
     @Test
     void appliesTerminalStatusToPendingOrder() {
         UUID orderId = UUID.randomUUID();
-        OrderEntity order = new OrderEntity(UUID.randomUUID(), UUID.randomUUID(), 2);
+        UUID productId = UUID.randomUUID();
+        OrderEntity order = new OrderEntity(UUID.randomUUID(), productId, 2);
         when(repository.findById(orderId)).thenReturn(Optional.of(order));
 
-        service.updateStatus(orderId, "CONFIRMED");
+        service.updateStatus(statusEvent(orderId, productId, 2, "CONFIRMED"));
 
         assertEquals(OrderStatus.CONFIRMED, order.getStatus());
     }
@@ -27,14 +29,16 @@ class OrderApplicationServiceTest {
     @Test
     void acceptsDuplicateStatusButRejectsConflictingTerminalStatus() {
         UUID orderId = UUID.randomUUID();
-        OrderEntity order = new OrderEntity(UUID.randomUUID(), UUID.randomUUID(), 2);
+        UUID productId = UUID.randomUUID();
+        OrderEntity order = new OrderEntity(UUID.randomUUID(), productId, 2);
         order.setStatus(OrderStatus.CONFIRMED);
         when(repository.findById(orderId)).thenReturn(Optional.of(order));
 
-        service.updateStatus(orderId, "CONFIRMED");
+        service.updateStatus(statusEvent(orderId, productId, 2, "CONFIRMED"));
 
         assertEquals(OrderStatus.CONFIRMED, order.getStatus());
-        assertThrows(IllegalStateException.class, () -> service.updateStatus(orderId, "REJECTED"));
+        assertThrows(IllegalStateException.class,
+                () -> service.updateStatus(statusEvent(orderId, productId, 2, "REJECTED")));
     }
 
     @Test
@@ -42,8 +46,29 @@ class OrderApplicationServiceTest {
         UUID orderId = UUID.randomUUID();
         when(repository.findById(orderId)).thenReturn(Optional.empty());
 
-        assertThrows(IllegalArgumentException.class, () -> service.updateStatus(orderId, "CONFIRMED"));
-        assertThrows(IllegalArgumentException.class, () -> service.updateStatus(orderId, "PENDING"));
-        assertThrows(IllegalArgumentException.class, () -> service.updateStatus(orderId, "UNKNOWN"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateStatus(statusEvent(orderId, UUID.randomUUID(), 1, "CONFIRMED")));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateStatus(statusEvent(orderId, UUID.randomUUID(), 1, "PENDING")));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateStatus(statusEvent(orderId, UUID.randomUUID(), 1, "UNKNOWN")));
+    }
+
+    @Test
+    void rejectsStatusEventWithOrderDetailsThatDoNotMatch() {
+        UUID orderId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        OrderEntity order = new OrderEntity(UUID.randomUUID(), productId, 2);
+        when(repository.findById(orderId)).thenReturn(Optional.of(order));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateStatus(statusEvent(orderId, UUID.randomUUID(), 2, "CONFIRMED")));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.updateStatus(statusEvent(orderId, productId, 3, "CONFIRMED")));
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+    }
+
+    private static OrderStatusUpdatedEvent statusEvent(UUID orderId, UUID productId, int quantity, String status) {
+        return new OrderStatusUpdatedEvent(UUID.randomUUID(), orderId, productId, quantity, status);
     }
 }
