@@ -84,7 +84,7 @@ Create an order:
 
 The owner UUID comes from the authenticated token and is not accepted from the request. The order response includes `id`, `productId`, `quantity`, `status`, `createdAt`, and `updatedAt`. Quantity must be positive. Creation is asynchronous: poll `GET /api/orders/{id}` until `CONFIRMED` or `REJECTED`. Insufficient inventory is rejected by Inventory Service.
 
-Order history accepts zero-based `page` (default `0`), `size` (default `20`, maximum `100`), and optional `status` (`PENDING`, `CONFIRMED`, or `REJECTED`) query parameters. Negative pages, sizes outside `1`–`100`, and unknown statuses return `400`. Results sort by creation time descending, then ID descending for stable page boundaries. The response includes `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`, and status totals scoped to the authenticated customer or, for administrators, all orders.
+Order history accepts zero-based `page` (default `0`), `size` (default `20`, maximum `100`), and optional `status` (`PENDING`, `CONFIRMED`, or `REJECTED`) query parameters. Negative pages, sizes outside `1`–`100`, and unknown statuses return `400`. Results sort by creation time descending, then ID descending for stable page boundaries. The response includes `content`, `page`, `size`, `totalElements`, `totalPages`, `first`, `last`, and `statusSummary` with `pending`, `confirmed`, and `rejected` counts. These counts cover the customer's entire order history or all orders for an administrator, independent of the selected page and status filter.
 
 Example: `GET /api/orders?page=1&size=20&status=CONFIRMED`
 
