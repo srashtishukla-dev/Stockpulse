@@ -19,7 +19,7 @@ public final class InventoryDtos {
                                        @NotBlank @Size(max = 160) String name,
                                        @NotBlank @Size(max = 100) String category, @NotNull @DecimalMin("0.00")
                                        @Digits(integer = 10, fraction = 2) BigDecimal price,
-                                       @Min(0) int quantityOnHand) {}
+                                       @NotNull @Min(0) Integer quantityOnHand) {}
     public record UpdateProductRequest(@NotBlank @Size(max = 80) String sku,
                                        @NotBlank @Size(max = 160) String name,
                                        @NotBlank @Size(max = 100) String category, @NotNull @DecimalMin("0.00")

@@ -174,6 +174,25 @@ class InventorySecurityTest {
     }
 
     @Test
+    void requiresOpeningStockQuantity() throws Exception {
+        List<String> productsWithoutQuantity = List.of(
+                """
+                {"sku":"TEST-001","name":"Test","category":"Test","price":12.50}
+                """,
+                """
+                {"sku":"TEST-001","name":"Test","category":"Test","price":12.50,"quantityOnHand":null}
+                """);
+
+        for (String product : productsWithoutQuantity) {
+            mockMvc.perform(post("/api/products").with(admin())
+                            .contentType(MediaType.APPLICATION_JSON).content(product))
+                    .andExpect(status().isBadRequest());
+        }
+
+        verify(service, never()).createProduct(any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
     void paginatesProductsAndReturnsFilteringMetadata() throws Exception {
         Product product = new Product("ELEC-MOUSE", "Wireless Mouse", "Electronics",
                 new BigDecimal("25.00"), 8);
