@@ -2,6 +2,7 @@ package com.stockpulse.inventory;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -142,6 +143,34 @@ class InventorySecurityTest {
                                 {"sku":"TEST-001","name":"%s","category":"Test","price":12.50,"quantityOnHand":3}
                                 """.formatted(longName)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsBlankAndOutOfRangeProductFields() throws Exception {
+        List<String> invalidProducts = List.of(
+                """
+                {"sku":" ","name":"Test","category":"Test","price":12.50,"quantityOnHand":3}
+                """,
+                """
+                {"sku":"TEST-001","name":"Test","category":" ","price":12.50,"quantityOnHand":3}
+                """,
+                """
+                {"sku":"TEST-001","name":"Test","category":"Test","price":-0.01,"quantityOnHand":3}
+                """,
+                """
+                {"sku":"TEST-001","name":"Test","category":"Test","price":12.345,"quantityOnHand":3}
+                """,
+                """
+                {"sku":"TEST-001","name":"Test","category":"Test","price":12.50,"quantityOnHand":-1}
+                """);
+
+        for (String product : invalidProducts) {
+            mockMvc.perform(post("/api/products").with(admin())
+                            .contentType(MediaType.APPLICATION_JSON).content(product))
+                    .andExpect(status().isBadRequest());
+        }
+
+        verify(service, never()).createProduct(any(), any(), any(), any(), anyInt());
     }
 
     @Test
