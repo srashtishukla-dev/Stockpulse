@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = {
+        @Index(name = "idx_orders_customer_created_id", columnList = "customer_id, created_at, id")
+})
 public class OrderEntity {
     @Id
     @GeneratedValue

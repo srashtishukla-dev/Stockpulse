@@ -7,11 +7,25 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @DataJpaTest
 class OrderRepositoryTest {
     @Autowired
     private OrderRepository repository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void createsIndexForCustomerOrderHistory() {
+        Integer indexCount = jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.indexes
+                where table_name = 'ORDERS' and index_name = 'IDX_ORDERS_CUSTOMER_CREATED_ID'
+                """, Integer.class);
+
+        assertEquals(1, indexCount);
+    }
 
     @Test
     void aggregatesOrderStatusesForAllOrdersAndOneCustomer() {

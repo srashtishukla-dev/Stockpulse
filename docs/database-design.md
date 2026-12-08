@@ -14,7 +14,7 @@ One PostgreSQL server hosts three databases with separate service ownership:
 
 ### `orders`
 
-Owned by Order Service. Stores a generated UUID primary key, nullable `customer_id` UUID, product UUID, positive requested quantity, status (`PENDING`, `CONFIRMED`, or `REJECTED`), creation time, and update time. Product and customer IDs are scalar references; there are no cross-database foreign keys. New orders require an authenticated CUSTOMER and take `customer_id` from the JWT subject. Existing rows acquire a nullable owner column and remain accessible only to admins.
+Owned by Order Service. Stores a generated UUID primary key, nullable `customer_id` UUID, product UUID, positive requested quantity, status (`PENDING`, `CONFIRMED`, or `REJECTED`), creation time, and update time. Product and customer IDs are scalar references; there are no cross-database foreign keys. New orders require an authenticated CUSTOMER and take `customer_id` from the JWT subject. Existing rows acquire a nullable owner column and remain accessible only to admins. An index on `(customer_id, created_at, id)` supports customer history filtering and its stable newest-first ordering.
 
 ### `products`
 
