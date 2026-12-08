@@ -76,4 +76,26 @@ class ProductRepositoryTest {
         assertEquals(0, totals.getOutOfStockProducts());
         assertEquals(0, BigDecimal.ZERO.compareTo(totals.getInventoryValue()));
     }
+
+    @Test
+    void classifiesStockStatusAtEveryThresholdBoundary() {
+        repository.deleteAll();
+        List<Product> products = repository.saveAll(List.of(
+                new Product("STOCK-0", "Out", "Test", BigDecimal.ONE, 0),
+                new Product("STOCK-1", "Low start", "Test", BigDecimal.ONE, 1),
+                new Product("STOCK-10", "Low end", "Test", BigDecimal.ONE, 10),
+                new Product("STOCK-11", "In stock", "Test", BigDecimal.ONE, 11)));
+
+        assertEquals(List.of("OUT_OF_STOCK", "LOW_STOCK", "LOW_STOCK", "IN_STOCK"),
+                products.stream().map(product -> InventoryDtos.ProductResponse.from(product).stockStatus()).toList());
+        assertEquals(List.of(1, 10), repository.searchProducts(
+                        null, null, StockStatus.LOW_STOCK.name(), PageRequest.of(0, 20))
+                .getContent().stream().map(Product::getQuantityOnHand).sorted().toList());
+        assertEquals(List.of(0), repository.searchProducts(
+                        null, null, StockStatus.OUT_OF_STOCK.name(), PageRequest.of(0, 20))
+                .getContent().stream().map(Product::getQuantityOnHand).toList());
+        assertEquals(List.of(11), repository.searchProducts(
+                        null, null, StockStatus.IN_STOCK.name(), PageRequest.of(0, 20))
+                .getContent().stream().map(Product::getQuantityOnHand).toList());
+    }
 }
