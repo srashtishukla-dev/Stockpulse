@@ -230,14 +230,35 @@ class InventorySecurityTest {
     void rejectsInvalidPaginationAndFilterParameters() throws Exception {
         mockMvc.perform(get("/api/products/page").param("page", "-1"))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/page").param("size", "0"))
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/products/page").param("size", "101"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/products/page").param("stockStatus", "UNKNOWN"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/products/page").param("search", "x".repeat(161)))
                 .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/products/page").param("category", "x".repeat(101)))
+                .andExpect(status().isBadRequest());
 
         verify(products, never()).searchProducts(any(), any(), any(), any());
+    }
+
+    @Test
+    void acceptsMaximumCatalogPageSizeAndCategoryLength() throws Exception {
+        String category = "x".repeat(100);
+        when(products.searchProducts(eq(null), eq(category), eq(null), any(Pageable.class)))
+                .thenAnswer(invocation -> Page.empty(invocation.getArgument(3)));
+
+        mockMvc.perform(get("/api/products/page")
+                        .param("size", "100")
+                        .param("category", category))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+
+        org.mockito.ArgumentCaptor<Pageable> pageable = org.mockito.ArgumentCaptor.forClass(Pageable.class);
+        verify(products).searchProducts(eq(null), eq(category), eq(null), pageable.capture());
+        org.junit.jupiter.api.Assertions.assertEquals(100, pageable.getValue().getPageSize());
     }
 
     @Test
